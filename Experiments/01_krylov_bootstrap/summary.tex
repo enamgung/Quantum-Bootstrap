@@ -1,0 +1,132 @@
+\documentclass[11pt]{article}
+\usepackage[margin=1in]{geometry}
+\usepackage[T1]{fontenc}
+\usepackage{amsmath}
+\emergencystretch=3em
+
+\title{Topic 01 Program Summary: Krylov Bootstrap}
+\author{Quantum Bootstrap research record}
+\date{Source inventory updated 2026-08-15}
+
+\begin{document}
+\maketitle
+\tableofcontents
+
+\section*{Scope and maintenance rule}
+\addcontentsline{toc}{section}{Scope and maintenance rule}
+
+This file covers every \texttt{.jl} and \texttt{.py} source and every notebook
+with nonempty Julia or Python code cells anywhere under
+\texttt{topics/01\_krylov\_bootstrap}.  It records source behavior, not certified
+numerical results.  Several artifacts execute sweeps at top level and should not
+be loaded merely to inspect their definitions.  The comparison order is
+methodological because the repository has no usable commit chronology.
+
+\section{\texttt{current/KrylovBootstrap.jl}}
+
+\textbf{What it does.}  This is the reusable binary-operator implementation.  It
+constructs a Hilbert--Schmidt Lanczos basis for a Pauli or fermionic Hamiltonian,
+derives the OPE tensor from the tridiagonal recurrence, represents and reconstructs
+operators in that basis, and solves a moment SDP.  For positivity dimension $n$,
+the PSD block uses $K_0,\ldots,K_{n-1}$ while the moment ansatz uses
+$K_0,\ldots,K_{2n-2}$ from a $2n$-vector work space.  The identity coefficient is
+fixed and trace normalization is also imposed explicitly.
+
+\textbf{Interface and diagnostics.}  The solver defaults to Mosek when available
+and otherwise Clarabel.  The result can retain the reconstructed operator,
+objective, coefficients, space, termination status, and primal status.  Optional
+full reorthogonalization and solver attributes are exposed.  Binary Hubbard and
+TFIM constructors support open or periodic boundaries.  There is no top-level
+experiment.
+
+\textbf{Change from previous.}  This is the topic's reusable baseline.
+
+\section{\texttt{experiments/KrylovBootstrap\_moment\_only.jl}}
+
+\textbf{What it does.}  This copies the binary implementation and adds a
+moment-only path.  It computes normalized traces of powers of $H/\lVert H\rVert$,
+runs scalar polynomial Lanczos using only those moments, maps between Krylov and
+monomial coefficients, and solves the bootstrap without reconstructing or
+multiplying operators after moment generation.  It also compares recurrence-built
+and explicitly projected OPE tensors.
+
+\textbf{Default experiment and caveat.}  The active top-level run uses the
+ordinary operator-based \texttt{qboot}, not the new moment-only solver.  It sweeps
+$n=10,\ldots,30$ for a periodic $L=10$, $J=g=1$ TFIM and plots reconstructed
+energies.  Thus the file demonstrates the older path by default; the moment-only
+functions must be called explicitly.
+
+\textbf{Change from \texttt{current/KrylovBootstrap.jl}.}  It adds a scalar-moment
+formulation and OPE cross-check while retaining the complete binary implementation
+for side-by-side use.
+
+\section{\texttt{experiments/mpo\_tfim\_lanczos\_depth\_sweep.jl}}
+
+\textbf{What it does.}  This ports the scalar Krylov relaxation to ITensor MPOs.
+It supplies MPO arithmetic with cutoff and maximum-bond-dimension controls,
+Lanczos/OPE construction, a Clarabel SDP, a TFIM MPO constructor, and a dense
+small-system exact-energy routine.
+
+\textbf{Default experiment.}  The top-level call sweeps Krylov depths 1 through 14
+for a periodic $L=7$, $J=g=1$ TFIM, using cutoff $10^{-12}$, maximum bond
+dimension 2000, truncation enabled, and solver tolerances near $10^{-8}$.  It plots
+the SDP objectives against the dense exact reference.  MPO truncation choices are
+method inputs, so the curve is not certification by itself.
+
+\textbf{Change from \texttt{current/KrylovBootstrap.jl}.}  Expanded Pauli
+operators are replaced by compressed MPO arithmetic, and an explicit depth sweep
+plus exact small-system reference is added.
+
+\section{\texttt{experiments/mpo\_hubbard\_electron\_sweep.jl}}
+
+\textbf{What it does.}  This adapts the MPO Krylov code to spinful ITensor
+\texttt{Electron} sites.  It builds the Hubbard Hamiltonian with spin-resolved
+hopping and on-site \texttt{Nupdn}, preserves quantum numbers, solves with SCS,
+and exposes multiplication/addition compression controls.
+
+\textbf{Default experiment.}  A periodic five-site $t=U=1$ Hubbard MPO is swept
+over $n=10,\ldots,20$.  The plot annotates each computed energy.  The default
+sweep calls \texttt{qboot} without the more conservative compression keyword set
+shown in \texttt{run\_example}, so defaults must be recorded when comparing it.
+
+\textbf{Change from
+\texttt{experiments/mpo\_tfim\_lanczos\_depth\_sweep.jl}.}  The model and local
+site type change from qubit TFIM to spinful-electron Hubbard, Clarabel is replaced
+by SCS, and no exact comparison is included.
+
+\section{\texttt{experiments/mpo\_hubbard\_fermion\_sweep.jl}}
+
+\textbf{What it does.}  This is a near-parallel Hubbard sweep intended to use
+ITensor \texttt{Fermion} sites.  The MPO Krylov, OPE, SCS, and plotting machinery
+matches the electron-site experiment.
+
+\textbf{Default experiment and caveat.}  It creates five \texttt{Fermion} sites
+but its active Hubbard constructor still emits electron-site operator names such
+as \texttt{Cdagup}, \texttt{Cup}, and \texttt{Nupdn}.  That site/operator
+compatibility must be verified before treating the $n=2,\ldots,10$ periodic sweep
+as executable evidence.
+
+\textbf{Change from
+\texttt{experiments/mpo\_hubbard\_electron\_sweep.jl}.}  The declared site type
+and sweep range change, but the spinful operator vocabulary was not correspondingly
+rewritten.  The mismatch is an unresolved experimental difference, not a validated
+alternative representation.
+
+\section{\texttt{notebooks/binary\_krylov\_demo.ipynb}}
+
+\textbf{What it does.}  This Julia notebook is an exploratory algebra and
+bootstrap sanity test.  It exercises Majorana, fermion, and Pauli products; defines
+three Hubbard representations; switches the active Hamiltonian among Pauli,
+Majorana, and fermionic forms; and inspects bootstrap behavior interactively.
+
+\textbf{Execution caveat.}  Its cells include \texttt{OperatorAlgebra.jl} and
+\texttt{Krylov.jl} as if they were beside the notebook.  Those paths/names do not
+match the current topic layout, so the notebook is a preserved research record and
+requires include-path reconciliation before a clean rerun.  Cell reassignment
+means the final state depends on execution order.
+
+\textbf{Change from \texttt{current/KrylovBootstrap.jl}.}  It is an interactive,
+multi-algebra development record rather than a reusable implementation, and it
+preserves exploratory state transitions that the current source file removes.
+
+\end{document}
