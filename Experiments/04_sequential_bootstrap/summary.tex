@@ -1,0 +1,371 @@
+\documentclass[11pt]{article}
+\usepackage[margin=1in]{geometry}
+\usepackage[T1]{fontenc}
+\usepackage{amsmath}
+\usepackage{longtable}
+\emergencystretch=2em
+
+\title{Topic 04 Program Summary: Sequential Bootstrap}
+\author{Quantum Bootstrap research record}
+\date{Source inventory updated 2026-08-15}
+
+\begin{document}
+\maketitle
+\tableofcontents
+
+\section*{Scope and maintenance rule}
+\addcontentsline{toc}{section}{Scope and maintenance rule}
+
+This file summarizes every Julia or Python source currently anywhere under
+\texttt{topics/04\_sequential\_bootstrap}.  All such sources currently happen to
+be in \texttt{programs/}.  It describes the source; it does not certify any
+printed objective as a physical lower bound.  Most programs run a nontrivial
+experiment at top level when included or executed, so they should not be loaded
+merely to inspect their definitions.
+
+The repository has no usable commit chronology yet.  Consequently, ``change from
+the previous program'' below means change from the explicitly named nearest
+methodological predecessor, not a claim about creation time.  Whenever a program
+is added or materially changed, its section and comparison paragraph must be
+updated in the same change.
+
+Across the examples, the common test model is usually the periodic transverse-field
+Ising Hamiltonian
+\[
+H=-J\sum_i Z_iZ_{i+1}-g\sum_i X_i,
+\]
+represented with the topic-level Pauli operator algebra.  System size, candidate
+sets, constraints, solver tolerances, and even the role of $I$ and $H$ differ by
+program and must be read from the individual section before comparing outputs.
+
+\section{\texttt{initial\_positivity\_bootstrap.jl}}
+
+\textbf{What it does.}  This is the compact single-block baseline.  It takes a
+positivity list $P_i$, builds an orthonormal Hermitian moment basis spanning seed
+operators and all products $P_i^\dagger P_j$, constructs the OPE tensor, and solves
+one trace-normalized PSD moment problem minimizing $\mathcal L(H)$.  A complex
+Hermitian Gram matrix is imposed through a realified symmetric PSD cone.
+
+\textbf{Default experiment and diagnostics.}  The top-level example uses a
+periodic $L=20$, $J=g=1$ TFIM and all translated nonidentity one-site Pauli
+operators.  It reports product-closure size and residual, solver status, objective,
+reconstructed energy, trace, and minimum Gram eigenvalue.
+
+\textbf{Change from previous.}  This is the baseline in this summary; no earlier
+topic-04 program is assumed.
+
+\section{\texttt{initial\_positivity\_with\_identity\_hamiltonian.jl}}
+
+\textbf{What it does.}  This expands the baseline into an exact mixed-product
+framework with reusable product caches, exact OPE-prefix reuse, optional
+stationarity and exact linear constraints, closure audits, an independent
+recession/unboundedness test, and machinery later used for sequential cuts.
+
+\textbf{Default experiment and diagnostics.}  The active top-level experiment is
+initial-only for a periodic $L=10$ TFIM with translated Pauli strings through range
+two.  Despite the filename, the current source places $I$ and $H$ only in the
+moment-basis seeds; neither is inserted into the positivity list.  It imposes no
+stationarity or parity equality, certifies product closure, tests for an unbounded
+recession direction, and compares that certificate with the solver status.
+
+\textbf{Change from \texttt{initial\_positivity\_bootstrap.jl}.}  It adds the
+general mixed-product and certification infrastructure and separates positivity
+operators from moment seeds.  The filename/behavior mismatch is retained here so
+future edits do not silently assume $I$ and $H$ are positivity operators.
+
+\section{\texttt{fixed\_moment\_sequential\_bootstrap.jl}}
+
+\textbf{What it does.}  This uses the mixed-product infrastructure as an adaptive
+bootstrap.  It solves an initial PSD problem, analyzes a supplied candidate space,
+selects Hamiltonian-directed combinations, reconstructs sum-of-squares positivity
+cuts, rejects dependent or duplicate cuts, and rebuilds or extends exact product
+closure while retaining a history of energies and dimensions.
+
+\textbf{Default experiment and diagnostics.}  The example uses a periodic $L=6$
+TFIM, translated Pauli positivity operators through range three, candidates made
+from Hermitian and anti-Hermitian parts of $HS$ for six collective seeds, three
+Hamiltonian-direction rounds, at most two fixed-moment cuts, and a specified TFIM
+parity-sector equality.  It prints timing, candidate commutators, solver/closure
+diagnostics, and the energy history.
+
+\textbf{Change from
+\texttt{initial\_positivity\_with\_identity\_hamiltonian.jl}.}  It activates the
+sequential candidate and cut machinery instead of stopping after the initial SDP
+and unboundedness audit.  It also uses a smaller default system, a deeper local
+positivity list, and an external sector constraint.
+
+\section{\texttt{exact\_14\_operator\_product\_closure.jl}}
+
+\textbf{What it does.}  This is a controlled initial-only experiment for exactly
+fourteen positivity operators: $P=[I,H,\text{12 user operators}]$.  Its moment
+basis is the orthonormal Hermitian span of $I$, $H$, and every
+$P_j^\dagger P_k$ (splitting non-Hermitian products into Hermitian components).
+It imposes only trace normalization and the one PSD Gram block, audits exact
+product closure, and independently searches for a recession certificate.
+
+\textbf{Default experiment and diagnostics.}  The example uses periodic $L=6$,
+explicitly disables stationarity and external equalities, verifies the requested
+14-operator construction, then compares the unboundedness certificate with one
+solver call.  The sequential functions remain defined in the file but are not
+called by the example.
+
+\textbf{Change from \texttt{fixed\_moment\_sequential\_bootstrap.jl}.}  It removes
+adaptive enrichment and sector constraints to isolate whether a precisely defined
+14-operator initial relaxation is structurally bounded.  Unlike the preceding
+initial-only file's active example, it deliberately includes both $I$ and $H$ in
+the positivity list.
+
+\section{\texttt{sequential\_local\_projector\_cuts.jl}}
+
+\textbf{What it does.}  Starting from a fixed global moment basis and a one-site
+Pauli Gram constraint, this program reconstructs two-site pseudo-density matrices,
+finds the region with the most negative eigenvalue, converts its negative
+eigenvector into a scalar projector inequality, and adds one cut per iteration.
+It checks cut duplication, monotonicity, cut slack, and local reconstruction
+residuals.
+
+\textbf{Default experiment and diagnostics.}  The periodic $L=20$, $J=g=1$ TFIM
+example scans all two-site regions, permits twenty cuts, uses Mosek tolerances of
+order $10^{-8}$, and reports the stop reason, number of cuts, objective, and
+primal reconstruction.
+
+\textbf{Change from \texttt{initial\_positivity\_bootstrap.jl}.}  It keeps the
+moment basis fixed but adds local PSD information lazily as scalar supporting
+hyperplanes selected from violated two-site pseudo-density matrices.
+
+\section{\texttt{full\_local\_psd\_constraints.jl}}
+
+\textbf{What it does.}  This retains the scalar-cut implementation for comparison
+and adds a second route that inserts every selected two-site pseudo-density matrix
+as a full PSD cone constraint in one strengthened solve.  It compares initial and
+strengthened objectives and verifies local eigenvalues and monotonicity.
+
+\textbf{Default experiment and diagnostics.}  The example uses the same periodic
+$L=20$ TFIM and one-site Pauli starting space as the projector-cut program, then
+adds full PSD constraints for the constructed two-site regions and reports the
+initial and strengthened solutions.
+
+\textbf{Change from \texttt{sequential\_local\_projector\_cuts.jl}.}  It replaces
+the iterative rank-one approximation to local positivity with complete regional
+PSD constraints, providing the natural endpoint against which scalar-cut
+convergence can be compared.
+
+\section{\texttt{sequential\_projected\_hamiltonian\_powers.jl}}
+
+\textbf{What it does.}  This explores a different fixed-moment strengthening.  It
+uses the initial relaxation to choose a safely shifted Hamiltonian, forms powers of
+that shifted operator, projects them onto two-site regions, and imposes scalar
+nonnegativity of the projected powers wherever the fixed moment basis represents
+them.
+
+\textbf{Default experiment and diagnostics.}  The periodic $L=20$ example uses
+powers through four.  It checks projected-operator representation, monotonicity of
+the strengthened objective, and the worst final projected-power constraint.
+
+\textbf{Change from \texttt{full\_local\_psd\_constraints.jl}.}  It substitutes a
+structured hierarchy of projected Hamiltonian-power inequalities for generic full
+two-site PSD cones.  It is an alternate branch, not a strict successor in
+strength.
+
+\section{\texttt{block\_local\_majorana\_positivity.jl}}
+
+\textbf{What it does.}  This constructs translated local Jordan--Wigner Majorana
+operator blocks and imposes each corresponding Gram matrix as a PSD constraint
+over one fixed Pauli moment basis.  It is a direct initial block-positivity test,
+not a sequential method.
+
+\textbf{Default experiment and diagnostics.}  The source uses periodic $L=20$ and
+Majorana block size two.  The unchanged local Pauli moment basis is sufficient for
+that size; the comments warn that larger blocks require adding the longer product
+strings.  It reports moment count, block count and size, objective, primal
+objective, ranks, and the minimum eigenvalue over all Majorana Gram blocks.
+
+\textbf{Change from \texttt{full\_local\_psd\_constraints.jl}.}  It replaces
+two-site pseudo-density PSD cones with fermion-motivated Majorana Gram blocks while
+keeping a fixed moment dictionary.
+
+\section{\texttt{block\_sequential\_psd\_bootstrap.jl}}
+
+\textbf{What it does.}  This introduces a global moment basis shared by multiple
+independent PSD blocks.  The initial block is preserved exactly.  At each round an
+auxiliary Hamiltonian-direction SDP finds a PSD matrix $X$ in a candidate space;
+its significant eigenspace is converted into genuinely new operators and appended
+as a new PSD block.  Only products internal to the new block are added, so no
+old--new cross block is constructed.
+
+\textbf{Default experiment and diagnostics.}  The periodic $L=20$ example starts
+from translated one-site Pauli operators, uses collective $HS$-derived candidates,
+runs up to six steps, and disables stationarity and external equalities.  It checks
+closure, solver status, residuals, eigenvalues of each block, Hamiltonian-direction
+feasibility, moment growth, and monotonicity.
+
+\textbf{Change from \texttt{block\_local\_majorana\_positivity.jl}.}  It makes PSD
+blocks adaptive and Hamiltonian-directed, allows the moment basis to grow, and
+preserves earlier blocks by padding their OPE tensors rather than reconstructing
+them.
+
+\section{\texttt{sector\_resolved\_block\_sequential\_psd.jl}}
+
+\textbf{What it does.}  This keeps the independent-block architecture but replaces
+the auxiliary $X$-SDP with a generalized Hamiltonian-direction eigenproblem built
+from candidate identity and Hamiltonian matrices.  It handles the retained support
+of the identity metric, discards numerical null directions, and may add several
+positive generalized-eigenvalue directions as one sector-resolved block.
+
+\textbf{Default experiment and diagnostics.}  The example uses periodic $L=10$,
+one-site initial positivity, the range-three momentum candidate family, two
+rounds, and no stationarity or external equalities.  Diagnostics include retained
+and discarded metric ranks, discarded Hamiltonian weight, selected directions,
+crossing time, closure, and block growth.
+
+\textbf{Change from \texttt{block\_sequential\_psd\_bootstrap.jl}.}  The candidate
+selection step becomes a metric-aware generalized eigenproblem rather than a
+separate SDP and explicitly resolves all accepted positive Hamiltonian sectors.
+
+\section{\texttt{three\_strong\_candidate\_sets\_raw.jl}}
+
+\textbf{What it does.}  This tests three stronger lifted candidate families:
+$T$-sector operators, Jordan--Wigner Majoranas, and range-three momentum modes.
+A common unitary lift leaves candidate pair products unchanged while moving the
+operators outside the initial local span.  The implementation stores a raw,
+deduplicated Pauli-string moment dictionary and selects directions using the
+generalized eigenproblem.
+
+\textbf{Default experiment and diagnostics.}  The source defaults to periodic
+$L=20$, the Majorana family, two rounds, one-site initial positivity, and a
+$+1$ parity-sector equality.  It reports raw moment/block sizes and generalized
+eigenproblem diagnostics.
+
+\textbf{Change from
+\texttt{sector\_resolved\_block\_sequential\_psd.jl}.}  It specializes the generic
+candidate pool into three named strong families, preserves raw Pauli coordinates
+instead of orthonormalizing the global moment basis, and adds an explicit parity
+constraint in the default run.
+
+\section{\texttt{three\_strong\_candidate\_sets\_orthonormalized.jl}}
+
+\textbf{What it does.}  This evaluates the same three lifted candidate families in
+an orthonormal operator basis.  Candidate directions are first removed against the
+span of all existing positivity operators; the Hamiltonian-direction $X$-SDP is
+then solved and factorized into a new independent PSD block.
+
+\textbf{Default experiment and diagnostics.}  The current example uses periodic
+$L=5$, the range-three momentum family, two rounds, one-site initial positivity,
+and no stationarity or external equality.  Extra progress messages expose
+candidate count, product-cache size, direction-SDP completion, and moment growth.
+
+\textbf{Change from \texttt{three\_strong\_candidate\_sets\_raw.jl}.}  It replaces
+the raw Pauli dictionary and generalized eigenproblem with repeated
+orthonormalization and the $X$-SDP/extracted-sector method.  Its different default
+system size, candidate choice, and lack of parity equality mean numerical outputs
+are not directly comparable without matching configuration.
+
+\section{\texttt{sequential\_all\_negative\_directions.jl}}
+
+\textbf{What it does.}  This starts the fixed-dictionary adaptive family.  A
+single OPE is built for a prescribed auxiliary Pauli dictionary, so the moment
+variables never grow.  After each active-space SDP, the full Gram matrix is
+evaluated; every sufficiently negative generalized-eigenvalue direction outside
+the active span is orthonormalized in the auxiliary Gram metric and appended at
+once.
+
+\textbf{Default experiment and diagnostics.}  The source uses periodic $L=20$,
+the identity, all one-site Pauli strings, and all Hamiltonian strings, with at most
+twenty SDP solves.  It records active ranks, full-Gram eigenvalues, number of new
+directions, objective/primal consistency, and monotonicity.
+
+\textbf{Change from the earlier block programs.}  It returns to one growing active
+PSD block projected from a fixed global dictionary.  Enrichment is driven by all
+currently violated full-Gram directions, rather than by a separate candidate
+family or by adding independent blocks.
+
+\section{\texttt{sequential\_hamiltonian\_direction.jl}}
+
+\textbf{What it does.}  This retains the fixed OPE and active-space solve but
+chooses enrichment through a Hamiltonian-crossing problem on the residual
+dictionary space.  It builds fixed identity and Hamiltonian overlap matrices,
+finds the residual direction with the earliest positive crossing, and appends the
+associated direction(s), while retaining full-Gram diagnostics.
+
+\textbf{Default experiment and diagnostics.}  The periodic $L=20$ one-site
+dictionary and twenty-solve cap match the all-negative experiment.  An additional
+$\epsilon_\mu$ cutoff and crossing diagnostics control Hamiltonian-directed
+selection.
+
+\textbf{Change from \texttt{sequential\_all\_negative\_directions.jl}.}  It does
+not indiscriminately append the entire negative eigenspace.  It selects the
+residual direction predicted to affect the energy bound first.
+
+\section{\texttt{sequential\_dual\_certificate\_subsets.jl}}
+
+\textbf{What it does.}  This adds dual-spectrum extraction and comparisons of
+small active dictionaries.  It can run the fixed-moment adaptive machinery, but
+the top-level study solves complete restricted SDPs for three subsets---anchor
+plus all $Z_i$, anchor plus all $Y_i$, and anchor plus both---then reports dual
+ranks, residuals, complementarity, leading eigenvalue shares, and leading dual
+operator directions.
+
+\textbf{Default experiment and diagnostics.}  The comparison uses periodic
+$L=20$.  It prints a common subset table so dimension and dual concentration can
+be compared without claiming that a concentrated certificate is automatically a
+validated physical bound.
+
+\textbf{Change from \texttt{sequential\_hamiltonian\_direction.jl}.}  The emphasis
+moves from primal violation/crossing selection to how a full restricted SDP's dual
+certificate is distributed across deliberately chosen $Y/Z$ subsets.
+
+\section{\texttt{sequential\_scalar\_positivity\_t\_cuts.jl}}
+
+\textbf{What it does.}  This augments the fixed-dictionary formulation with
+explicit scalar inequalities $\mathcal L(T_i^\dagger T_i)\geq0$.  Each square must
+already be exactly representable in the fixed moment basis; the code throws rather
+than silently enlarging that basis.  It retains subset and dual-spectrum tools.
+
+\textbf{Default experiment and diagnostics.}  The periodic $L=20$ top-level run
+compares the anchor-only SDP with anchor plus all TFIM $T_i$ scalar cuts and prints
+their objective difference, along with solver and dual feasibility diagnostics.
+
+\textbf{Change from \texttt{sequential\_dual\_certificate\_subsets.jl}.}  It tests
+targeted scalar positivity at a fixed dictionary rather than only changing which
+operators span the PSD block.  The representability guard makes the fixed-moment
+assumption explicit.
+
+\section{\texttt{sequential\_dual\_certificate\_cuts.jl}}
+
+\textbf{What it does.}  This first solves the full auxiliary-dictionary SDP,
+extracts and factorizes its realified dual PSD certificate, then starts from a
+smaller anchor model.  At each reduced solve it rotates the remaining certificate
+factor space toward the most violated scalar square, adds that cut, and repeats
+until it reproduces the full certificate bound within tolerance or exhausts the
+certificate rank.
+
+\textbf{Default experiment and diagnostics.}  The source uses periodic $L=20$
+with identity, all one-site Pauli strings, TFIM bonds, and Hamiltonian strings.  It
+checks dual coefficient residual, complementarity, factorization rank,
+decomposition preservation, violation, reduced/full objective gaps, and solver
+statuses.
+
+\textbf{Change from \texttt{sequential\_scalar\_positivity\_t\_cuts.jl}.}  Scalar
+cuts are no longer hand-selected $T_i$ squares.  They are derived adaptively from
+the full SDP's dual sum-of-squares certificate and targeted to the current reduced
+solution.
+
+\section{\texttt{all\_at\_once\_dual\_certificate\_cuts.jl}}
+
+\textbf{What it does.}  This solves and factorizes the same full-dictionary dual
+certificate, converts every retained rank-one factor into a scalar square
+inequality, adds all such cuts to the anchor model in one batch, and verifies that
+the resulting reduced objective matches the full certificate objective within a
+configured tolerance.
+
+\textbf{Default experiment and diagnostics.}  The periodic $L=20$ dictionary and
+Mosek tolerances match the sequential certificate study.  The final report gives
+the anchor objective, all-cuts objective, full-SDP certificate objective, dual
+rank, scalar-cut count, coefficient residual, and final gap.
+
+\textbf{Change from \texttt{sequential\_dual\_certificate\_cuts.jl}.}  It removes
+the violation-driven ordering and residual-factor rotations.  The experiment asks
+whether the complete rank-one factorization reproduces the full certificate in a
+single strengthened reduced solve.
+
+\end{document}

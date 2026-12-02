@@ -1,0 +1,129 @@
+\documentclass[11pt]{article}
+\usepackage[margin=1in]{geometry}
+\usepackage[T1]{fontenc}
+\usepackage{amsmath}
+\emergencystretch=2em
+
+\title{Topic 05 Program Summary: Bootstrap Reformulations}
+\author{Quantum Bootstrap research record}
+\date{Source inventory updated 2026-08-15}
+
+\begin{document}
+\maketitle
+\tableofcontents
+
+\section*{Scope and maintenance rule}
+\addcontentsline{toc}{section}{Scope and maintenance rule}
+
+This file summarizes every Julia or Python source currently anywhere under
+\texttt{topics/05\_reformulations}.  All such sources currently happen to be in
+\texttt{programs/}.  It is a source-level inventory, not a record of certified
+numerical results.  Every file has a top-level demo, so including a file can launch
+an optimization or parameter sweep.
+
+Because the repository does not yet provide usable commit chronology, each change
+paragraph names its comparison target and records a methodological difference.
+Update the relevant section whenever a program is added or materially changed.
+
+\section{\texttt{locality\_minimizing\_superoperator\_lp.jl}}
+
+\textbf{What it does.}  This dense-matrix prototype searches for a left/right
+Pauli multiplication superoperator
+\[
+\mathcal L(X)=\sum_s a_s S_sX+\sum_s b_sXS_s
+\]
+that shifts Hamiltonian powers, $\mathcal L(H^k)=H^{k+1}$ for a selected range of
+$k$.  A HiGHS linear program minimizes a support-weighted $\ell_1$ norm of the
+real coefficients, favoring a local sparse representation.
+
+\textbf{Default experiment and diagnostics.}  The demo constructs an open
+$N=4$ TFIM with $J=1$ and $g=0.7$, enumerates Pauli strings through support two,
+matches powers through $n=2$, checks relative shift errors, and prints the largest
+left/right coefficients.  It requires an optimal LP status before returning.
+
+\textbf{Change from previous.}  This is the independent baseline for topic 05.
+It reformulates Hamiltonian multiplication as a locality-minimizing LP rather than
+as a moment SDP.
+
+\section{\texttt{krylov\_bootstrap\_fixed\_with\_diagnostics.jl}}
+
+\textbf{What it does.}  This implements a corrected binary-operator Lanczos/Krylov
+bootstrap with a positivity dimension and a larger moment dimension.  The density
+operator is expanded in the full Krylov basis, trace normalization is imposed as
+an explicit equality, and a symmetrized moment block is constrained PSD with
+Clarabel.  Hamiltonian constructors cover Hubbard, TFIM, and Kitaev models.
+
+It also supplies four structural diagnostics: the nullspace of the trace/objective
+map, feasible motion along objective-flat directions, consistency of weak product
+directions, and a primal/dual certificate audit including PSD eigenvalues,
+complementarity, and stationarity residuals.
+
+\textbf{Default experiment and diagnostics.}  The top-level run uses a periodic
+$L=12$, $J=g=1$ TFIM with positivity dimension eight and full dimension fifteen,
+then runs all four diagnostics.  Solver termination and primal status are retained
+in the result; an objective alone is not treated as certification.
+
+\textbf{Change from
+\texttt{locality\_minimizing\_superoperator\_lp.jl}.}  The question changes from
+finding a local multiplication rule to diagnosing the geometry and possible flat
+directions of a finite Krylov moment relaxation.
+
+\section{\texttt{krylov\_bootstrap\_eliminated\_sdp.jl}}
+
+\textbf{What it does.}  This uses the normalized-trace convention to eliminate the
+identity coefficient: $\rho=K_0+\sum_{\mu>0}x_\mu K_\mu$.  For positivity size
+$n$, it uses moments $K_0,\ldots,K_{2n-2}$ from a work space containing at least
+$2n$ Krylov vectors.  It can reuse one large Krylov/OPE construction across a
+sweep.
+
+Optional constraints test the physical upper bound $0\leq\rho_{\rm physical}\leq
+I$.  In the code's scaled convention this becomes
+$D F(I)-F(\rho_{\rm code})\succeq0$.  Additional routines analyze flat directions
+and test scalar-evaluation escape below the spectral support.
+
+\textbf{Default experiment and diagnostics.}  The source runs a periodic $L=10$
+TFIM, computes the exact dense-matrix reference energy, sweeps $n=3,\ldots,8$ in a
+shared Krylov space, compares the relaxation with and without the $I-\rho$
+constraint, and plots both curves.  The Hilbert-space dimension $D=2^L$ is passed
+explicitly for the upper constraint.
+
+\textbf{Change from
+\texttt{krylov\_bootstrap\_fixed\_with\_diagnostics.jl}.}  It analytically fixes
+the trace/identity coefficient instead of optimizing all coefficients with a trace
+equality, supports cached spaces and an $n$ sweep, adds the projected
+$I-\rho_{\rm physical}$ test, and includes scalar-evaluation escape diagnostics.
+It uses Mosek when available rather than fixing the solver to Clarabel.
+
+\section{\texttt{krylov\_bootstrap\_normal\_product.jl}}
+
+\textbf{What it does.}  This file retains the eliminated Krylov bootstrap and its
+flat-direction tools, then adds a distinct normal-product construction.  Its
+positivity basis is
+\[
+\{I,\widehat H,N_1,\ldots,N_r\},
+\]
+where the $N_\alpha$ are traceless Hermitian directions orthogonal to $H$.  The
+moment basis is the exact Hermitian span of all pair products, including
+anticommutator and commutator components.  The resulting complex Hermitian moment
+matrix is imposed through a doubled real PSD representation.
+
+The program also constructs six light TFIM normal directions from local
+commutators and neighboring energy-density differences, audits pair-product
+closure, and measures whether the real OPE map spans every Hermitian matrix.  Full
+OPE-map rank is explicitly reported as a structural unboundedness warning for a
+model constrained only by $M\succeq0$ and $M_{11}=1$.
+
+\textbf{Default experiment and diagnostics.}  The top-level example uses a
+periodic $L=14$, $J=g=1$ TFIM, builds normals near site five, solves the
+normal-product relaxation, and prints solver status, dimensions, objective-flat
+count, trace and energy overlaps, closure residual, OPE-map rank, reconstructed
+energy, and minimum Gram eigenvalue.
+
+\textbf{Change from
+\texttt{krylov\_bootstrap\_eliminated\_sdp.jl}.}  The added experiment abandons
+Hamiltonian powers as the positivity basis and instead closes a deliberately
+chosen set of objective-normal operators under products.  This makes the complex
+noncommutative product structure and possible surjectivity/unboundedness of the
+moment map directly visible.
+
+\end{document}
